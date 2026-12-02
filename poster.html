@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掲示用QR</title>
+<!-- 掲示用QRポスター（GitHub Pages 版・2026-12-02）
+     poster.html?m=大会ID で開く。A4横・観戦サイト（この置き場所）のQR入り。
+     Apps Script の servePoster_（hub-a11）と同じ見た目。大会名だけ Apps Script から読む。
+     他の支部は ?s=デプロイID を付ける（QRにも自動で入る）。 -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=block" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#E9EDEB;font-family:"Dela Gothic One",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px;font:14px/1.6 "Noto Sans JP",system-ui,sans-serif;color:#14302B}
+.bar button{font:700 15px system-ui,sans-serif;background:#1F5248;color:#fff;border:0;border-radius:12px;padding:12px 22px;min-height:44px;cursor:pointer}
+.bar button:active{transform:translateY(1px);filter:brightness(.9)}
+.bar small{color:#585C6E}
+.bar code{font:12px ui-monospace,monospace;color:#585C6E;word-break:break-all}
+.wrap{padding:0 20px 24px}
+.page{width:297mm;height:210mm;background:#fff;display:flex;overflow:hidden;box-shadow:0 8px 24px rgba(90,50,30,.08);transform-origin:top left}
+.left{width:152.4mm;flex-shrink:0;background:#FBE8DE;padding:0 14mm;display:flex;flex-direction:column;justify-content:center;color:#1F5248}
+.no{font-size:24pt;line-height:1.3;letter-spacing:.04em}
+.name{font-size:27pt;line-height:1.35;white-space:nowrap;margin-top:1mm}
+.ttl{font-size:84pt;line-height:1.15;white-space:nowrap;margin:7mm 0 6mm}
+.sub{font-size:26pt;line-height:1.35;color:#2A433E;white-space:nowrap}
+.right{flex:1;display:flex;align-items:center;justify-content:center}
+.frame{position:relative;width:122mm;height:122mm;display:flex;align-items:center;justify-content:center}
+.c{position:absolute;width:14mm;height:14mm;border:0 solid #1F5248}
+.c.tl{left:0;top:0;border-left-width:1.4mm;border-top-width:1.4mm}
+.c.tr{right:0;top:0;border-right-width:1.4mm;border-top-width:1.4mm}
+.c.bl{left:0;bottom:0;border-left-width:1.4mm;border-bottom-width:1.4mm}
+.c.br{right:0;bottom:0;border-right-width:1.4mm;border-bottom-width:1.4mm}
+.qr{width:109mm;height:109mm}.qr svg{display:block;width:100%;height:100%}
+.err{padding:40px;font:16px/1.7 system-ui,sans-serif;color:#B93815}
+@media print{html,body{background:#fff}.bar{display:none}.wrap{padding:0;height:auto!important}.page{box-shadow:none;transform:none!important}}
+</style>
+</head>
+<body>
+<div class="bar"><button type="button" id="pp">PDFに保存（印刷）</button>
+<span>印刷画面で「送信先：PDFに保存」を選んでください。<small>用紙A4・横、余白なし、背景のグラフィックをオン。</small><br><small>QRの行き先：</small><code id="dest"></code></span></div>
+<div class="wrap"><div class="page" id="page">
+<div class="left"><div class="no" id="no"></div><div class="name" id="nm"></div>
+<div class="ttl">試合速報</div><div class="sub">ドロー ・ 結果 ・ 進行状況 ・ 配信</div></div>
+<div class="right"><div class="frame"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+<div class="qr" id="qr"></div></div></div>
+</div></div>
+<script>
+(function(){
+  var DEFAULT_S="AKfycbzPY-j7Cq3cz3LWZAMS1HFiMBt2S3UNjFp5CjDqksBZ7g9o2GRnOkeZoi4EPHspdL_f";
+  var q=new URLSearchParams(location.search);
+  var id=(q.get("m")||"").trim(), s=q.get("s")||"", custom=!!s&&s!==DEFAULT_S;
+  if(!s) s=DEFAULT_S;
+  var noprint=q.get("noprint")==="1";
+  var page=document.getElementById("page");
+  function fail(msg){ page.outerHTML='<div class="err">'+msg+'</div>'; }
+  if(!/^AKfyc[A-Za-z0-9_-]{10,200}$/.test(s)){ fail("URLが正しくありません。"); return; }
+  if(!/^[A-Za-z0-9_-]{1,40}$/.test(id)){ fail("大会が指定されていません。URLの最後に ?m=大会ID を付けてください。"); return; }
+  /* 観戦サイトのURL＝この置き場所の index.html。?m= だけで観戦サイトが開く */
+  var dir=location.origin+location.pathname.replace(/[^\/]*$/,"");
+  var url=dir+"?m="+encodeURIComponent(id)+(custom?"&s="+encodeURIComponent(s):"");
+  document.getElementById("dest").textContent=url;
+
+  var exec="https://script.google.com/macros/s/"+s+"/exec";
+  fetch(exec+"?action=hubPub",{credentials:"omit",cache:"no-store"})
+    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(d){
+      var meet=null; ((d&&d.meets)||[]).forEach(function(m){ if(m.id===id) meet=m; });
+      if(!meet){ fail("大会が見つかりません（"+id.replace(/[<>&"]/g,"")+"）。大会IDを確かめてください。"); return; }
+      draw(meet.name||"");
+    })
+    .catch(function(){ fail("大会の情報を読めませんでした。少し待って開き直してください。"); });
+
+  function draw(name){
+    var mm=name.match(/^(第\s*\d+\s*回)\s*(.*)$/);
+    var no=mm?mm[1].replace(/\s+/g,""):"", nm=mm?mm[2]:name;
+    document.title=(name?name+"｜":"")+"掲示用QR";
+    document.getElementById("no").textContent=no;
+    document.getElementById("nm").textContent=nm;
+    if(!no) document.getElementById("no").style.display="none";
+    try{
+      var qr=qrcode(0,"M"); qr.addData(url); qr.make();
+      var n=qr.getModuleCount(), d="";
+      for(var r=0;r<n;r++) for(var c=0;c<n;c++) if(qr.isDark(r,c)) d+="M"+c+" "+r+"h1v1h-1z";
+      document.getElementById("qr").innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+n+' '+n+'" shape-rendering="crispEdges" role="img" aria-label="観戦サイトのQRコード"><path fill="#000" d="'+d+'"/></svg>';
+    }catch(e){ document.getElementById("qr").innerHTML='<div class="err">QRを作れませんでした。開き直してください。</div>'; }
+    function fit(el,maxW){ var sz=parseFloat(getComputedStyle(el).fontSize); while(el.scrollWidth>maxW&&sz>8){ sz-=1; el.style.fontSize=sz+"px"; } }
+    function scale(){ var w=document.documentElement.clientWidth-40,k=Math.min(1,w/page.offsetWidth); page.style.transform=k<1?"scale("+k+")":""; page.parentNode.style.height=k<1?(page.offsetHeight*k+24)+"px":""; }
+    var printed=false;
+    function go(){ if(printed||noprint) return; printed=true; setTimeout(function(){ window.print(); },300); }
+    var txt=no+nm+"試合速報ドロー・結果進行状況配信";
+    var ready=(document.fonts&&document.fonts.load)?document.fonts.load('20px "Dela Gothic One"',txt).then(function(){ return document.fonts.ready; }):Promise.resolve();
+    ready.catch(function(){}).then(function(){
+      var lw=page.querySelector(".left").clientWidth-2*53;
+      fit(document.getElementById("nm"),lw); fit(page.querySelector(".ttl"),lw); fit(page.querySelector(".sub"),lw);
+      scale(); go();
+    });
+    window.addEventListener("resize",scale);
+  }
+  document.getElementById("pp").onclick=function(){ window.print(); };
+})();
+</script>
+</body>
+</html>
